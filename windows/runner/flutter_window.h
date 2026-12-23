@@ -19,8 +19,12 @@ class FlutterWindow : public Win32Window {
   explicit FlutterWindow(const flutter::DartProject& project);
   virtual ~FlutterWindow();
 
-  void SetPrimaryWindow(FlutterWindow* primary_window);
+  void SetSettingsMode(bool is_settings);
   void NotifyThemeChanged(const std::string& theme_mode);
+  void NotifyCountdownConfigChanged(const std::string& json_config);
+  void NotifyStartupBehaviorChanged(const std::string& json_config);
+  void NotifyWidgetConfigChanged(const std::string& json_config,
+                                 bool reposition);
 
  protected:
   // Win32Window:
@@ -31,10 +35,15 @@ class FlutterWindow : public Win32Window {
 
  private:
   void OpenSettingsWindow(const std::string& theme_mode);
+  void SendIpcToPrimary(ULONG_PTR message_type, const std::string& payload);
   void AddTrayIcon();
   void RemoveTrayIcon();
   void ShowTrayContextMenu();
   void ToggleClockVisibility();
+  void RestoreClockVisibility();
+  void ApplyBehaviorConfig(const flutter::EncodableMap& args);
+  void ApplyWidgetConfig(const flutter::EncodableMap& args);
+  bool SetLaunchAtStartup(bool enabled, std::string* error_out);
 
   // The project to run.
   flutter::DartProject project_;
@@ -46,11 +55,8 @@ class FlutterWindow : public Win32Window {
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
       window_channel_;
 
-  // Secondary Settings window owned by the primary Clock window.
-  std::unique_ptr<FlutterWindow> settings_window_;
-
-  // Non-owning pointer back to the primary Clock window from Settings.
-  FlutterWindow* primary_window_ = nullptr;
+  // True when this process hosts the Settings window rather than the Clock.
+  bool is_settings_window_ = false;
 
   // Tracks the active theme mode so tray-initiated Settings opens with it.
   std::string current_theme_mode_ = "light";
@@ -59,6 +65,14 @@ class FlutterWindow : public Win32Window {
   NOTIFYICONDATAW tray_icon_data_{};
   bool tray_icon_added_ = false;
   UINT taskbar_created_message_ = 0;
+
+  // Startup & Behavior flags.
+  bool close_to_tray_ = true;
+  bool minimize_to_tray_ = true;
+  bool remember_widget_position_ = true;
+  bool initial_behavior_applied_ = false;
+  bool allow_manual_resizing_ = false;
+  bool initial_widget_applied_ = false;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

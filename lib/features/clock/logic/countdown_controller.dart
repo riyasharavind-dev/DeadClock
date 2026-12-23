@@ -1,20 +1,27 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
 import '../../../core/constants/app_constants.dart';
 import '../../../core/utils/date_calculator.dart';
+import 'countdown_config.dart';
 
-/// Coordinates countdown state and 1-second updates for the clock feature.
+/// Coordinates countdown state, absolute target timestamp, and 1-second updates.
 class CountdownController extends ChangeNotifier {
   CountdownController({
     DateTime? birthDate,
     int? lifespanYears,
+    CountdownConfig? initialConfig,
+    CountdownConfigStore? store,
     DateTime Function()? clock,
     bool autoStart = true,
-  })  : _birthDate = birthDate ?? DateTime(1995, 1, 1),
-        _lifespanYears = (lifespanYears ?? AppConstants.defaultLifespanYears)
-            .clamp(AppConstants.minLifespanYears, AppConstants.maxLifespanYears),
+  })  : _config = initialConfig ??
+            CountdownConfig.defaults().copyWith(
+              birthDate: birthDate,
+              lifespanYears: lifespanYears,
+            ),
+        _store = store ?? const CountdownConfigStore(),
         _clock = clock ?? DateTime.now {
     _refresh();
     if (autoStart) {
@@ -22,23 +29,28 @@ class CountdownController extends ChangeNotifier {
     }
   }
 
-  // Temporary sample values until user customization is implemented.
-  // These values produce an illustrative countdown, not a medical prediction.
-  DateTime _birthDate;
-  int _lifespanYears;
+  CountdownConfig _config;
+  final CountdownConfigStore _store;
   final DateTime Function() _clock;
   Timer? _timer;
   late Duration _remaining;
   late CountdownBreakdown _breakdown;
 
-  DateTime get birthDate => _birthDate;
-  int get lifespanYears => _lifespanYears;
+  CountdownConfig get config => _config;
+  DateTime get birthDate => _config.birthDate;
+  int get lifespanYears => _config.lifespanYears;
   Duration get remaining => _remaining;
   CountdownBreakdown get breakdown => _breakdown;
 
+  /// Absolute target timestamp computed from birthDate + lifespanYears.
   DateTime get targetDate => DateCalculator.calculateTargetDate(
-        birthDate: _birthDate,
-        lifespanYears: _lifespanYears,
+        birthDate: _config.birthDate,
+        lifespanYears: _config.lifespanYears,
+      );
+
+  int get currentAge => DateCalculator.calculateAge(
+        birthDate: _config.birthDate,
+        now: _clock(),
       );
 
   Duration remainingDuration({DateTime? now}) {
@@ -46,6 +58,52 @@ class CountdownController extends ChangeNotifier {
       now: now ?? _clock(),
       targetDate: targetDate,
     );
+  }
+
+  Future<void> loadSavedConfig() async {
+    final loaded = await _store.load();
+    if (loaded == _config) return;
+    _config = loaded;
+    _refresh();
+    notifyListeners();
+  }
+
+  Future<void> restoreSavedConfig() async {
+    final loaded = await _store.load();
+    _config = loaded;
+    _refresh();
+    notifyListeners();
+  }
+
+  Future<void> updateConfig(
+    CountdownConfig newConfig, {
+    bool persist = true,
+  }) async {
+    if (newConfig == _config) return;
+    _config = newConfig;
+    _refresh();
+    notifyListeners();
+    if (persist) {
+      await _store.save(_config);
+    }
+  }
+
+  Future<void> resetToDefaults() async {
+    await updateConfig(CountdownConfig.defaults(), persist: true);
+  }
+
+  void applyJsonConfig(String rawJson) {
+    try {
+      final decoded = jsonDecode(rawJson);
+      if (decoded is! Map<String, dynamic>) return;
+      final incoming = CountdownConfig.fromJson(decoded);
+      if (incoming == _config) return;
+      _config = incoming;
+      _refresh();
+      notifyListeners();
+    } catch (_) {
+      // Ignore malformed cross-window payloads.
+    }
   }
 
   void start() {
@@ -59,10 +117,7 @@ class CountdownController extends ChangeNotifier {
   }
 
   void updateBirthDate(DateTime newBirthDate) {
-    if (_birthDate == newBirthDate) return;
-    _birthDate = newBirthDate;
-    _refresh();
-    notifyListeners();
+    unawaited(updateConfig(_config.copyWith(birthDate: newBirthDate)));
   }
 
   void updateLifespanYears(int newLifespanYears) {
@@ -70,8 +125,10 @@ class CountdownController extends ChangeNotifier {
       AppConstants.minLifespanYears,
       AppConstants.maxLifespanYears,
     );
-    if (_lifespanYears == clamped) return;
-    _lifespanYears = clamped;
+    unawaited(updateConfig(_config.copyWith(lifespanYears: clamped)));
+  }
+
+  void recalculate() {
     _refresh();
     notifyListeners();
   }

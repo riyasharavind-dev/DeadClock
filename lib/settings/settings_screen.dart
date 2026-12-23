@@ -1,24 +1,36 @@
 import 'package:flutter/material.dart';
 
+import '../features/clock/logic/countdown_controller.dart';
 import 'modules/appearance/logic/appearance_controller.dart';
+import 'modules/startup_behavior/logic/startup_behavior_controller.dart';
 import 'modules/update/logic/update_controller.dart';
+import 'modules/widget/logic/widget_config_controller.dart';
 import 'settings_navigation.dart';
 
 /// Top-level Settings container displaying registered modules in order.
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({
     super.key,
+    required this.countdownController,
     required this.appearanceController,
+    required this.startupBehaviorController,
+    required this.widgetConfigController,
     required this.updateController,
   });
 
+  final CountdownController countdownController;
   final AppearanceController appearanceController;
+  final StartupBehaviorController startupBehaviorController;
+  final WidgetConfigController widgetConfigController;
   final UpdateController updateController;
 
   @override
   Widget build(BuildContext context) {
     final modules = SettingsNavigation.buildModules(
+      countdownController: countdownController,
       appearanceController: appearanceController,
+      startupBehaviorController: startupBehaviorController,
+      widgetConfigController: widgetConfigController,
       updateController: updateController,
     );
     final colorScheme = Theme.of(context).colorScheme;

@@ -142,7 +142,7 @@ bool Win32Window::Create(const std::wstring& title,
   UINT dpi = FlutterDesktopGetDpiForMonitor(monitor);
   double scale_factor = dpi / 96.0;
 
-  DWORD ex_style = floating_widget_ ? (WS_EX_TOPMOST | WS_EX_TOOLWINDOW) : 0;
+  DWORD ex_style = floating_widget_ ? (WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE) : 0;
   DWORD style = floating_widget_ ? WS_POPUP : WS_OVERLAPPEDWINDOW;
 
   HWND window = CreateWindowEx(
@@ -175,6 +175,12 @@ bool Win32Window::Create(const std::wstring& title,
 }
 
 bool Win32Window::Show() {
+  if (floating_widget_) {
+    const BOOL shown = ShowWindow(window_handle_, SW_SHOWNOACTIVATE);
+    SetWindowPos(window_handle_, HWND_BOTTOM, 0, 0, 0, 0,
+                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    return shown != FALSE;
+  }
   return ShowWindow(window_handle_, SW_SHOWNORMAL);
 }
 
@@ -231,6 +237,14 @@ Win32Window::MessageHandler(HWND hwnd,
       }
       return 0;
     }
+
+    case WM_WINDOWPOSCHANGING:
+      if (floating_widget_) {
+        auto* pos = reinterpret_cast<WINDOWPOS*>(lparam);
+        pos->hwndInsertAfter = HWND_BOTTOM;
+        pos->flags |= SWP_NOACTIVATE;
+      }
+      break;
 
     case WM_ACTIVATE:
       if (child_content_ != nullptr) {
