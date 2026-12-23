@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'modules/appearance/appearance_screen.dart';
 import 'modules/appearance/logic/appearance_controller.dart';
+import 'modules/update/logic/update_controller.dart';
 import 'modules/update/update_screen.dart';
 
 /// Descriptor for an independent Settings module.
@@ -27,6 +28,7 @@ class SettingsNavigation {
 
   static List<SettingsModule> buildModules({
     required AppearanceController appearanceController,
+    required UpdateController updateController,
   }) {
     return [
       SettingsModule(
@@ -39,9 +41,9 @@ class SettingsNavigation {
       SettingsModule(
         id: 'update',
         title: 'Update',
-        subtitle: 'Software updates',
+        subtitle: 'Check for GitHub releases and updates',
         icon: Icons.system_update_alt_outlined,
-        builder: (_) => const UpdateScreen(),
+        builder: (_) => UpdateScreen(controller: updateController),
       ),
     ];
   }

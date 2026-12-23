@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../core/constants/app_constants.dart';
@@ -5,6 +7,7 @@ import '../core/utils/window_channel.dart';
 import '../features/clock/logic/countdown_controller.dart';
 import '../features/clock/screens/clock_screen.dart';
 import '../settings/modules/appearance/logic/appearance_controller.dart';
+import '../settings/modules/update/logic/update_controller.dart';
 import '../settings/settings_screen.dart';
 import 'theme/app_theme.dart';
 
@@ -14,10 +17,12 @@ class DeadClockApp extends StatefulWidget {
     super.key,
     this.countdownController,
     this.appearanceController,
+    this.updateController,
   });
 
   final CountdownController? countdownController;
   final AppearanceController? appearanceController;
+  final UpdateController? updateController;
 
   @override
   State<DeadClockApp> createState() => _DeadClockAppState();
@@ -28,6 +33,8 @@ class _DeadClockAppState extends State<DeadClockApp> {
   late final bool _ownsCountdown;
   late final AppearanceController _appearanceController;
   late final bool _ownsAppearance;
+  late final UpdateController _updateController;
+  late final bool _ownsUpdate;
 
   @override
   void initState() {
@@ -37,8 +44,11 @@ class _DeadClockAppState extends State<DeadClockApp> {
     _ownsAppearance = widget.appearanceController == null;
     _appearanceController =
         widget.appearanceController ?? AppearanceController();
+    _ownsUpdate = widget.updateController == null;
+    _updateController = widget.updateController ?? UpdateController();
 
     WindowChannel.listenForThemeChanges(_appearanceController.setThemeMode);
+    unawaited(_updateController.initialize(triggerStartupCheck: true));
   }
 
   @override
@@ -48,6 +58,9 @@ class _DeadClockAppState extends State<DeadClockApp> {
     }
     if (_ownsAppearance) {
       _appearanceController.dispose();
+    }
+    if (_ownsUpdate) {
+      _updateController.dispose();
     }
     super.dispose();
   }
@@ -91,6 +104,7 @@ class DeadClockSettingsApp extends StatefulWidget {
 
 class _DeadClockSettingsAppState extends State<DeadClockSettingsApp> {
   late final AppearanceController _appearanceController;
+  late final UpdateController _updateController;
 
   @override
   void initState() {
@@ -99,6 +113,8 @@ class _DeadClockSettingsAppState extends State<DeadClockSettingsApp> {
       initialThemeMode: widget.initialThemeMode,
     );
     _appearanceController.addListener(_syncThemeToClock);
+    _updateController = UpdateController();
+    unawaited(_updateController.initialize());
   }
 
   void _syncThemeToClock() {
@@ -109,6 +125,7 @@ class _DeadClockSettingsAppState extends State<DeadClockSettingsApp> {
   void dispose() {
     _appearanceController.removeListener(_syncThemeToClock);
     _appearanceController.dispose();
+    _updateController.dispose();
     super.dispose();
   }
 
@@ -125,6 +142,7 @@ class _DeadClockSettingsAppState extends State<DeadClockSettingsApp> {
           themeMode: _appearanceController.themeMode,
           home: SettingsScreen(
             appearanceController: _appearanceController,
+            updateController: _updateController,
           ),
         );
       },

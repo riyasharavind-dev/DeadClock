@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'modules/appearance/logic/appearance_controller.dart';
+import 'modules/update/logic/update_controller.dart';
 import 'settings_navigation.dart';
 
 /// Top-level Settings container displaying registered modules in order.
@@ -8,14 +9,17 @@ class SettingsScreen extends StatelessWidget {
   const SettingsScreen({
     super.key,
     required this.appearanceController,
+    required this.updateController,
   });
 
   final AppearanceController appearanceController;
+  final UpdateController updateController;
 
   @override
   Widget build(BuildContext context) {
     final modules = SettingsNavigation.buildModules(
       appearanceController: appearanceController,
+      updateController: updateController,
     );
     final colorScheme = Theme.of(context).colorScheme;
 
