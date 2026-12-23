@@ -2,65 +2,52 @@
 
 Official repository: `https://github.com/riyasharavind-dev/DeadClock`
 
-DEADclock uses **GitHub Releases** as its official application update source. A normal `git push` or commit is **never** treated as a published application update; only published GitHub Releases are detected by **Settings → Update**.
+DEADclock uses **GitHub Releases** as its official application update source and distributes a single self-contained Windows installer (`DEADclock-Setup-<version>.exe`) built with **Flutter Windows Release** and **Inno Setup 6**.
+
+A normal `git push` or commit is **never** treated as a published application update; only published (non-draft) GitHub Releases are detected by **Settings → Update**.
 
 ---
 
-## How the Update Module Works
+## How the In-App Update System Works
 
 - **Version source:** Installed version is read from `pubspec.yaml` (`version: X.Y.Z+B`).
 - **Release API:** Queries `https://api.github.com/repos/riyasharavind-dev/DeadClock/releases/latest` (and `/releases?per_page=10` for Update History).
-- **Version comparison:** Compares the GitHub Release `tag_name` (e.g. `v1.1.0`) against the installed semantic version (e.g. `1.0.0`).
-- **Windows assets:**
-  - `.exe`, `.msi`, and `.msix` assets are treated as supported Windows installers (validated before launching detached).
-  - `.zip` archives are downloaded and validated, and **Settings → Update** informs the user that manual installation is required.
-  - Releases without a compatible Windows asset cannot be installed automatically.
+- **Version comparison:** Semantic version comparison handles multi-digit versions such as `1.0.9` vs `1.0.10` and `v`-prefixed tags (`v1.1.0`).
+- **Asset selection & verification:**
+  - Selects only the single Windows Setup EXE (`DEADclock-Setup-<version>.exe` or `.exe` installer).
+  - Never treats `.zip` archives as installers and never installs draft/unpublished releases.
+  - Validates downloaded file size and PE (`MZ`) header before launching the installer detached and closing the running app.
 
 ---
 
 ## Repeatable Release Process
 
-Follow these steps for every new DEADclock release:
-
 1. **Update version in `pubspec.yaml`**
-   - Bump `version: X.Y.Z+B` (e.g. `1.0.0+1` → `1.1.0+2`).
+   - Bump `version: X.Y.Z+B` (e.g. `1.0.0+1` → `1.0.1+2`).
    - Commit the version bump cleanly without unrelated files.
 
-2. **Prepare release notes**
-   - Summarize user-facing changes, bug fixes, and any Windows asset/installer notes.
-   - Do not claim an automatic installer is available unless an actual `.exe`, `.msi`, or `.msix` installer is attached.
-
-3. **Create a semantic version Git tag**
-   - Tag format: `vX.Y.Z` (must match `pubspec.yaml` `X.Y.Z`).
+2. **Create and push a semantic version tag**
+   - Tag format: `vX.Y.Z` (matching `pubspec.yaml` `X.Y.Z`).
    - Never overwrite or force-update an existing release tag.
    ```powershell
    git tag -a vX.Y.Z <commit-sha> -m "DEADclock vX.Y.Z"
+   git push origin vX.Y.Z
    ```
 
-4. **Build the Windows release package (when authorized)**
-   - Build on Windows:
-     ```powershell
-     flutter build windows --release
-     ```
-   - Package the compiled output from `build\windows\x64\runner\Release\` into a real archive (`.zip`) or Windows installer (`.exe` / `.msi` / `.msix`).
-   - Never attach empty, placeholder, or source-only archives as an application release asset.
+3. **Automated GitHub Actions Build**
+   - Pushing `vX.Y.Z` triggers `.github/workflows/release.yml` on `windows-latest`:
+     1. Checks out the repository.
+     2. Sets up Flutter (`stable`, `x64`).
+     3. Runs `flutter pub get` and `flutter build windows --release`.
+     4. Installs Inno Setup 6 and builds `build/installer/DEADclock-Setup-<version>.exe` using `installer/deadclock.iss`.
+     5. Creates a **Draft GitHub Release** with generated release notes and attaches only `DEADclock-Setup-<version>.exe`.
 
-5. **Push tag and publish the GitHub Release**
-   - Push the tag only when ready to publish:
-     ```powershell
-     git push origin vX.Y.Z
-     ```
-   - Create the GitHub Release on `https://github.com/riyasharavind-dev/DeadClock/releases` targeting tag `vX.Y.Z`, attach the Windows release asset, paste the release notes, and publish.
-   - If using the `.github/workflows/release.yml` workflow, pushing a `vX.Y.Z` tag builds the Windows release package and creates a draft GitHub Release ready for review and publishing.
+4. **Review and Publish**
+   - Open the Draft Release on GitHub, verify the release notes and `DEADclock-Setup-<version>.exe` asset, and publish manually.
 
-6. **Verify in DEADclock**
-   - Open **Settings → Update** and click **Check for Updates** to confirm the new version, release notes, date, and download/install status appear as expected.
-
----
-
-## Release Rules
-
-- Do not treat normal commits or pushes as published updates.
-- Do not publish fake or empty packages.
-- Do not claim an update is automatically installable without a valid Windows installer asset.
-- Do not overwrite existing release tags or force-push Git history.
+5. **Local Installer Build (Optional)**
+   ```powershell
+   flutter build windows --release
+   & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DAppVersion=1.0.0" "installer\deadclock.iss"
+   ```
+   Output: `build\installer\DEADclock-Setup-1.0.0.exe`.

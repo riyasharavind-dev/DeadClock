@@ -141,7 +141,7 @@ class GitHubReleaseService {
       }
 
       final latestRelease = GitHubRelease.fromJson(decodedLatest);
-      if (latestRelease.tagName.trim().isEmpty) {
+      if (latestRelease.isDraft || latestRelease.tagName.trim().isEmpty) {
         return const GitHubReleasesResult(
           latestRelease: null,
           previousReleases: [],

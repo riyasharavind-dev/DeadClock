@@ -23,32 +23,26 @@ class UpdateDownloader {
 
   static const Duration _downloadTimeout = Duration(minutes: 5);
 
-  /// Selects the most appropriate Windows release asset, or `null` if none exists.
+  /// Selects the single Windows Setup EXE asset from [assets], or `null` if none exists.
+  ///
+  /// Never selects ZIP archives or non-Windows packages.
   GitHubReleaseAsset? selectWindowsAsset(List<GitHubReleaseAsset> assets) {
     if (assets.isEmpty) return null;
 
-    const installerExtensions = ['.exe', '.msi', '.msix'];
-    for (final ext in installerExtensions) {
-      for (final asset in assets) {
-        final lower = asset.name.toLowerCase();
-        if (lower.endsWith(ext) && !_isUnsupportedArch(lower)) {
-          return asset;
-        }
-      }
-    }
-
+    // Prefer the canonical DEADclock-Setup-<version>.exe asset.
     for (final asset in assets) {
       final lower = asset.name.toLowerCase();
-      if (lower.endsWith('.zip') &&
-          (lower.contains('win') || lower.contains('x64')) &&
+      if (lower.startsWith('deadclock-setup-') &&
+          lower.endsWith('.exe') &&
           !_isUnsupportedArch(lower)) {
         return asset;
       }
     }
 
+    // Fallback to any Windows .exe installer asset.
     for (final asset in assets) {
       final lower = asset.name.toLowerCase();
-      if (lower.endsWith('.zip') && !_isUnsupportedArch(lower)) {
+      if (lower.endsWith('.exe') && !_isUnsupportedArch(lower)) {
         return asset;
       }
     }
