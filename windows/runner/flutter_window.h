@@ -5,6 +5,7 @@
 #include <flutter/encodable_value.h>
 #include <flutter/flutter_view_controller.h>
 #include <flutter/method_channel.h>
+#include <shellapi.h>
 
 #include <memory>
 #include <string>
@@ -30,6 +31,10 @@ class FlutterWindow : public Win32Window {
 
  private:
   void OpenSettingsWindow(const std::string& theme_mode);
+  void AddTrayIcon();
+  void RemoveTrayIcon();
+  void ShowTrayContextMenu();
+  void ToggleClockVisibility();
 
   // The project to run.
   flutter::DartProject project_;
@@ -46,6 +51,14 @@ class FlutterWindow : public Win32Window {
 
   // Non-owning pointer back to the primary Clock window from Settings.
   FlutterWindow* primary_window_ = nullptr;
+
+  // Tracks the active theme mode so tray-initiated Settings opens with it.
+  std::string current_theme_mode_ = "light";
+
+  // System tray icon state (only used by the primary Clock window).
+  NOTIFYICONDATAW tray_icon_data_{};
+  bool tray_icon_added_ = false;
+  UINT taskbar_created_message_ = 0;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

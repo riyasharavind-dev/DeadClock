@@ -6,6 +6,17 @@
 #include <vector>
 
 #include "flutter/generated_plugin_registrant.h"
+#include "resource.h"
+
+namespace {
+
+constexpr UINT kTrayIconId = 1;
+constexpr UINT kTrayCallbackMessage = WM_APP + 1;
+constexpr UINT_PTR kMenuOpenSettings = 1001;
+constexpr UINT_PTR kMenuToggleClock = 1002;
+constexpr UINT_PTR kMenuExit = 1003;
+
+}  // namespace
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
     : project_(project) {}
@@ -17,6 +28,7 @@ void FlutterWindow::SetPrimaryWindow(FlutterWindow* primary_window) {
 }
 
 void FlutterWindow::NotifyThemeChanged(const std::string& theme_mode) {
+  current_theme_mode_ = theme_mode;
   if (window_channel_) {
     window_channel_->InvokeMethod(
         "onThemeChanged",
@@ -25,6 +37,7 @@ void FlutterWindow::NotifyThemeChanged(const std::string& theme_mode) {
 }
 
 void FlutterWindow::OpenSettingsWindow(const std::string& theme_mode) {
+  current_theme_mode_ = theme_mode;
   if (settings_window_ && settings_window_->GetHandle() != nullptr) {
     HWND existing = settings_window_->GetHandle();
     ::ShowWindow(existing, SW_RESTORE);
@@ -47,6 +60,76 @@ void FlutterWindow::OpenSettingsWindow(const std::string& theme_mode) {
   Win32Window::Size size(500, 400);
   if (settings->Create(L"DEADclock — Settings", origin, size)) {
     settings_window_ = std::move(settings);
+  }
+}
+
+void FlutterWindow::AddTrayIcon() {
+  if (primary_window_ != nullptr || tray_icon_added_) {
+    return;
+  }
+  HWND hwnd = GetHandle();
+  if (!hwnd) {
+    return;
+  }
+
+  tray_icon_data_ = {};
+  tray_icon_data_.cbSize = sizeof(NOTIFYICONDATAW);
+  tray_icon_data_.hWnd = hwnd;
+  tray_icon_data_.uID = kTrayIconId;
+  tray_icon_data_.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
+  tray_icon_data_.uCallbackMessage = kTrayCallbackMessage;
+  tray_icon_data_.hIcon =
+      ::LoadIcon(GetModuleHandle(nullptr), MAKEINTRESOURCE(IDI_APP_ICON));
+  wcsncpy_s(tray_icon_data_.szTip, L"DEADclock", _TRUNCATE);
+
+  tray_icon_added_ = ::Shell_NotifyIconW(NIM_ADD, &tray_icon_data_) == TRUE;
+}
+
+void FlutterWindow::RemoveTrayIcon() {
+  if (!tray_icon_added_) {
+    return;
+  }
+  ::Shell_NotifyIconW(NIM_DELETE, &tray_icon_data_);
+  tray_icon_added_ = false;
+}
+
+void FlutterWindow::ShowTrayContextMenu() {
+  HWND hwnd = GetHandle();
+  if (!hwnd) {
+    return;
+  }
+
+  HMENU menu = ::CreatePopupMenu();
+  if (!menu) {
+    return;
+  }
+
+  const bool clock_visible = ::IsWindowVisible(hwnd) == TRUE;
+  ::AppendMenuW(menu, MF_STRING, kMenuOpenSettings, L"Open Settings");
+  ::AppendMenuW(menu, MF_STRING, kMenuToggleClock,
+                clock_visible ? L"Hide Clock" : L"Show Clock");
+  ::AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+  ::AppendMenuW(menu, MF_STRING, kMenuExit, L"Exit DEADclock");
+
+  POINT cursor{};
+  ::GetCursorPos(&cursor);
+  ::SetForegroundWindow(hwnd);
+  ::TrackPopupMenu(menu, TPM_RIGHTBUTTON | TPM_BOTTOMALIGN, cursor.x, cursor.y,
+                   0, hwnd, nullptr);
+  ::PostMessage(hwnd, WM_NULL, 0, 0);
+  ::DestroyMenu(menu);
+}
+
+void FlutterWindow::ToggleClockVisibility() {
+  HWND hwnd = GetHandle();
+  if (!hwnd) {
+    return;
+  }
+  if (::IsWindowVisible(hwnd)) {
+    ::ShowWindow(hwnd, SW_HIDE);
+  } else {
+    ::ShowWindow(hwnd, SW_SHOW);
+    ::SetForegroundWindow(hwnd);
   }
 }
 
@@ -84,7 +167,7 @@ bool FlutterWindow::OnCreate() {
           }
           result->Success();
         } else if (call.method_name() == "openSettings") {
-          std::string theme_mode = "light";
+          std::string theme_mode = current_theme_mode_;
           if (const auto* arg = std::get_if<std::string>(call.arguments())) {
             theme_mode = *arg;
           }
@@ -103,6 +186,11 @@ bool FlutterWindow::OnCreate() {
         }
       });
 
+  if (primary_window_ == nullptr) {
+    taskbar_created_message_ = ::RegisterWindowMessageW(L"TaskbarCreated");
+    AddTrayIcon();
+  }
+
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
@@ -118,6 +206,7 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  RemoveTrayIcon();
   if (settings_window_) {
     settings_window_.reset();
   }
@@ -143,7 +232,35 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     }
   }
 
+  if (taskbar_created_message_ != 0 && message == taskbar_created_message_) {
+    tray_icon_added_ = false;
+    AddTrayIcon();
+    return 0;
+  }
+
   switch (message) {
+    case kTrayCallbackMessage:
+      if (lparam == WM_LBUTTONUP || lparam == WM_LBUTTONDBLCLK) {
+        OpenSettingsWindow(current_theme_mode_);
+      } else if (lparam == WM_RBUTTONUP || lparam == WM_CONTEXTMENU) {
+        ShowTrayContextMenu();
+      }
+      return 0;
+
+    case WM_COMMAND:
+      switch (LOWORD(wparam)) {
+        case kMenuOpenSettings:
+          OpenSettingsWindow(current_theme_mode_);
+          return 0;
+        case kMenuToggleClock:
+          ToggleClockVisibility();
+          return 0;
+        case kMenuExit:
+          ::DestroyWindow(hwnd);
+          return 0;
+      }
+      break;
+
     case WM_FONTCHANGE:
       flutter_controller_->engine()->ReloadSystemFonts();
       break;

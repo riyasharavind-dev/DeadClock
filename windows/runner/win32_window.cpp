@@ -142,7 +142,7 @@ bool Win32Window::Create(const std::wstring& title,
   UINT dpi = FlutterDesktopGetDpiForMonitor(monitor);
   double scale_factor = dpi / 96.0;
 
-  DWORD ex_style = floating_widget_ ? WS_EX_TOPMOST : 0;
+  DWORD ex_style = floating_widget_ ? (WS_EX_TOPMOST | WS_EX_TOOLWINDOW) : 0;
   DWORD style = floating_widget_ ? WS_POPUP : WS_OVERLAPPEDWINDOW;
 
   HWND window = CreateWindowEx(
